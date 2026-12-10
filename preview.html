@@ -690,7 +690,10 @@ $("gps").addEventListener("click", () => {
     setLoc({ name: "📍" + c[0] + t[0], lat, lon, c: ci, t: ti, gps: 1 });
   }, e => {
     $("gps").disabled = false;
-    gpsMsg(e.code === 1 ? "未允許定位：請在瀏覽器或手機設定允許這個網站使用位置。（Claude 預覽頁可能本身不開放定位，正式站可用）" : "定位失敗，請稍後再試。");
+    gpsMsg(e.code !== 1 ? "定位失敗，請到室外或稍後再試。" :
+      !location.hostname.endsWith("github.io") ? "這個預覽頁不開放定位，請到正式站使用 📍。" :
+      /iPhone|iPad/.test(navigator.userAgent) ? "未允許定位。iPhone 請到「設定 → 隱私權與安全性 → 定位服務」：開啟定位服務，並把「Safari 網站」設為「使用 App 期間」；再到 Safari 網址列左邊「大小」選單 → 網站設定 → 位置 → 允許。改好後重按 📍。" :
+      "未允許定位：請在瀏覽器的網站設定裡允許這個網站使用位置，再重按 📍。");
   }, { timeout: 15000, maximumAge: 600000 });
 });
 (function initLoc() {
