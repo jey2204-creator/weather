@@ -432,7 +432,7 @@ function bindHover(box, svg, pick) {
 function chart24() {
   const d = D24, box = $("c24"); box.textContent = "";
   const W = box.clientWidth || 340, n = d.t.length;
-  const L = 28, R = 30, TP = 16, HA = 130, G = 20, HB = 44, B = 18, H = TP + HA + G + HB + B;
+  const L = 28, R = 30, TP = 16, HA = 130, G = 34, HB = 44, B = 18, H = TP + HA + G + HB + B;
   const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "ch" }, box);
   const x = i => L + (W - L - R) * i / (n - 1);
   const vals = d.temp.concat(d.feel).filter(v => v != null);
@@ -445,7 +445,7 @@ function chart24() {
   }
   // 降雨機率面板（獨立刻度，不共用 Y 軸）
   const yb0 = TP + HA + G + HB, bw = Math.max(2, (W - L - R) / (n - 1) - 2);
-  T(svg, L, TP + HA + G - 6, "💧 降雨機率 %", "ttl");
+  T(svg, L, TP + HA + 22, "💧 降雨機率 %", "ttl");
   [0, 50, 100].forEach(v => { const yy = yb0 - HB * v / 100;
     S("line", { x1: L, x2: W - R, y1: yy, y2: yy, class: v ? "grid" : "base" }, svg); T(svg, L - 4, yy + 3.5, v, "ax end"); });
   d.p.forEach((p, i) => { if (!p) return; const hh = HB * p / 100;
@@ -463,7 +463,7 @@ function chart24() {
   const iMin = tv.indexOf(Math.min(...tv.filter(Number.isFinite)));
   [[iMax, -7], [iMin, 14]].forEach(([i, dy]) => { if (i < 0) return;
     S("circle", { cx: x(i), cy: y(d.temp[i]), r: 3.5, fill: "var(--warm)", class: "dt" }, svg);
-    T(svg, Math.max(L + 10, Math.min(W - R - 10, x(i))), y(d.temp[i]) + dy, r(d.temp[i]) + "°", "lbl mid"); });
+    T(svg, Math.max(L + 18, Math.min(W - R - 12, x(i))), y(d.temp[i]) + dy, r(d.temp[i]) + "°", "lbl mid"); });
   // 互動：十字線＋提示框
   const xh = S("line", { y1: TP, y2: yb0, class: "xh", visibility: "hidden" }, svg);
   const d1 = S("circle", { r: 4, fill: "var(--warm)", class: "dt", visibility: "hidden" }, svg);
@@ -486,7 +486,7 @@ function chart24() {
 function chart7() {
   const d = D7, box = $("c7"); box.textContent = "";
   const W = box.clientWidth || 340, n = d.time.length;
-  const L = 6, R = 6, TP = 18, HA = 120, PB = 18, G = 22, HB = 40, B = 38, H = TP + HA + PB + G + HB + B;
+  const L = 6, R = 6, TP = 18, HA = 120, PB = 18, G = 36, HB = 40, B = 38, H = TP + HA + PB + G + HB + B;
   const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "ch" }, box);
   const defs = S("defs", {}, svg), gr = S("linearGradient", { id: "g7", x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
   S("stop", { offset: 0, "stop-color": "var(--warm)" }, gr); S("stop", { offset: 1, "stop-color": "var(--cool)" }, gr);
@@ -502,7 +502,7 @@ function chart7() {
     const ll = T(svg, cx(i), b + 13, r(d.temperature_2m_min[i]) + "°", "ax mid"); if (i === mn) ll.setAttribute("class", "lbl mid");
   });
   const yb0 = TP + HA + PB + G + HB;
-  T(svg, L, TP + HA + PB + G - 6, "💧 降雨機率 %", "ttl");
+  T(svg, L, TP + HA + PB + 12, "💧 降雨機率 %", "ttl");
   S("line", { x1: L, x2: W - R, y1: yb0, y2: yb0, class: "base" }, svg);
   d.time.forEach((t, i) => {
     const p = d.precipitation_probability_max[i] || 0, hh = HB * p / 100, bw = Math.min(22, cw * .55);
