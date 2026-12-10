@@ -39,7 +39,9 @@ select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outlin
 .hour .i{font-size:1.4rem}
 .hour .t{font-weight:700;font-size:.95rem}
 .hour .p{color:var(--rain)}
-.day{display:grid;grid-template-columns:52px 30px 44px 1fr;align-items:center;gap:8px;
+.hour .w,.day .g{color:var(--muted);font-size:.78rem}
+.day .g{text-align:right}
+.day{display:grid;grid-template-columns:40px 24px 38px 44px 1fr;align-items:center;gap:6px;
   padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:.9rem}
 .day:first-of-type{border-top:0}
 .day .p{color:var(--rain);font-size:.8rem;text-align:right}
@@ -82,25 +84,27 @@ footer a{color:var(--accent)}
         <div class="temp"><span id="temp">--</span>°</div>
         <div class="desc" id="desc">讀取中</div>
         <div class="muted">體感 <span id="feel">--</span>° ・ 今日 <span id="lohi">--</span></div>
+        <div class="muted">日出 <span id="sun">--</span></div>
       </div>
     </div>
     <div class="stats">
       <div class="stat"><b id="rainp">--</b><span>今日降雨機率</span></div>
       <div class="stat"><b id="hum">--</b><span>濕度</span></div>
-      <div class="stat"><b id="wind">--</b><span>風</span></div>
+      <div class="stat"><b id="wind">--</b><span>平均風速 m/s</span></div>
+      <div class="stat"><b id="gust">--</b><span id="gustl">陣風 m/s</span></div>
       <div class="stat"><b id="uv">--</b><span>紫外線最大值</span></div>
       <div class="stat"><b id="pm">--</b><span>PM2.5 μg/m³</span></div>
-      <div class="stat"><b id="sun">--</b><span>日出／日落</span></div>
     </div>
   </section>
 
   <section class="card">
     <h2>未來 24 小時</h2>
     <div class="hours" id="hours"></div>
+    <div class="muted" style="margin-top:6px">💨 平均風速／陣風（m/s）</div>
   </section>
 
   <section class="card">
-    <h2>一週預報</h2>
+    <h2>一週預報 <span style="font-weight:400">（💨 為當日最大陣風 m/s）</span></h2>
     <div id="days"></div>
   </section>
 
@@ -121,7 +125,7 @@ footer a{color:var(--accent)}
 <script>
 const PLACES = [
   ["嘉義市", 23.4801, 120.4491], ["民雄", 23.5516, 120.4285], ["太保", 23.4596, 120.3327],
-  ["朴子", 23.4650, 120.2470], ["布袋", 23.3780, 120.1660], ["阿里山", 23.5100, 120.8030], ["高雄市", 22.6273, 120.3014]
+  ["朴子", 23.4650, 120.2470], ["布袋", 23.3780, 120.1660], ["阿里山", 23.5100, 120.8030], ["高雄市", 22.6273, 120.3014], ["麥寮", 23.7900, 120.2000]
 ];
 const WMO = {0:["☀️","晴"],1:["🌤️","大致晴朗"],2:["⛅","多雲"],3:["☁️","陰"],45:["🌫️","霧"],48:["🌫️","霧"],
   51:["🌦️","毛毛雨"],53:["🌦️","毛毛雨"],55:["🌦️","毛毛雨"],56:["🌧️","凍雨"],57:["🌧️","凍雨"],
@@ -144,9 +148,9 @@ async function load() {
   const [name, lat, lon] = PLACES[sel.value];
   const base = `latitude=${lat}&longitude=${lon}&timezone=Asia%2FTaipei`;
   const url = "https://api.open-meteo.com/v1/forecast?" + base +
-    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m" +
-    "&hourly=temperature_2m,precipitation_probability,weather_code,is_day" +
-    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max" +
+    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m" +
+    "&hourly=temperature_2m,precipitation_probability,weather_code,is_day,wind_speed_10m,wind_gusts_10m" +
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max,wind_gusts_10m_max" +
     "&wind_speed_unit=ms&forecast_days=7";
   $("h1").textContent = name + "天氣";
   loadRadar();
@@ -189,9 +193,11 @@ function render(d) {
   $("lohi").textContent = r(dy.temperature_2m_min[0]) + "° / " + r(dy.temperature_2m_max[0]) + "°";
   $("rainp").textContent = r(dy.precipitation_probability_max[0]) + "%";
   $("hum").textContent = r(c.relative_humidity_2m) + "%";
-  $("wind").textContent = DIRS[Math.round(c.wind_direction_10m / 45) % 8] + " " + c.wind_speed_10m.toFixed(1) + " m/s";
+  $("wind").textContent = DIRS[Math.round(c.wind_direction_10m / 45) % 8] + " " + c.wind_speed_10m.toFixed(1);
+  $("gust").textContent = c.wind_gusts_10m == null ? "--" : c.wind_gusts_10m.toFixed(1);
+  $("gustl").textContent = "陣風 m/s（今日最大 " + r(dy.wind_gusts_10m_max[0]) + "）";
   $("uv").textContent = dy.uv_index_max[0] == null ? "--" : dy.uv_index_max[0].toFixed(1);
-  $("sun").textContent = dy.sunrise[0].slice(11) + " / " + dy.sunset[0].slice(11);
+  $("sun").textContent = dy.sunrise[0].slice(11) + " ・ 日落 " + dy.sunset[0].slice(11);
 
   let start = h.time.findIndex(t => t.slice(0, 13) >= c.time.slice(0, 13));
   if (start < 0) start = 0;
@@ -202,7 +208,8 @@ function render(d) {
       ["", i === start ? "現在" : h.time[i].slice(11, 13) + "時"],
       ["i", wmo(h.weather_code[i], !h.is_day[i])[0]],
       ["t", r(h.temperature_2m[i]) + "°"],
-      ["p", "💧" + r(h.precipitation_probability[i]) + "%"]
+      ["p", "💧" + r(h.precipitation_probability[i]) + "%"],
+      ["w", "💨" + r(h.wind_speed_10m[i]) + "/" + r(h.wind_gusts_10m[i])]
     ];
     parts.forEach(([cls, txt]) => { const s = document.createElement("div"); s.className = cls; s.textContent = txt; el.append(s); });
     hours.append(el);
@@ -222,7 +229,7 @@ function render(d) {
     const w = wmo(dy.weather_code[i]);
     const icon = mk("", w[0]); icon.title = w[1];
     row.append(mk("", i === 0 ? "今天" : "週" + WEEK[date.getDay()]), icon,
-      mk("p", r(dy.precipitation_probability_max[i]) + "%"), range);
+      mk("p", r(dy.precipitation_probability_max[i]) + "%"), mk("g", "💨" + r(dy.wind_gusts_10m_max[i])), range);
     days.append(row);
   });
   $("updated").textContent = new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" });
