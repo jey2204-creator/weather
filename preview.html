@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>嘉義天氣</title>
+<style>
+/* 版面：單欄、手機優先；上方現況大字，下方逐時橫向捲動＋一週列表 */
+:root{
+  --bg:#eaf1f6; --card:#ffffff; --ink:#14232e; --muted:#5a6d7a; --line:#d8e2ea;
+  --accent:#0a6a9c; --rain:#2686cf; --warm:#d9731a; --cool:#3a8fc4;
+  --font:"PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0e1820;--card:#17242e;--ink:#e8f0f5;--muted:#93a6b3;--line:#263642;
+    --accent:#5cb8e6;--rain:#58aef0;--warm:#f0a04f;--cool:#6db4e0;color-scheme:dark}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);line-height:1.5}
+main{max-width:560px;margin:0 auto;padding:16px 16px 32px;display:flex;flex-direction:column;gap:14px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:1.15rem;margin:0}
+h2{font-size:.9rem;margin:0 0 10px;color:var(--muted);font-weight:600}
+select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);
+  border-radius:8px;padding:6px 10px;cursor:pointer}
+select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.now{display:flex;align-items:center;gap:14px}
+.now .icon{font-size:3.6rem;line-height:1}
+.now .temp{font-size:3.4rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.now .desc{font-size:1.05rem;font-weight:600}
+.muted{color:var(--muted);font-size:.85rem}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.stat{background:var(--bg);border-radius:10px;padding:8px 10px}
+.stat b{display:block;font-size:1.05rem;font-variant-numeric:tabular-nums}
+.stat span{font-size:.75rem;color:var(--muted)}
+.hours{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.hour{flex:0 0 56px;text-align:center;font-size:.8rem;font-variant-numeric:tabular-nums}
+.hour .i{font-size:1.4rem}
+.hour .t{font-weight:700;font-size:.95rem}
+.hour .p{color:var(--rain)}
+.hour .w,.day .g{color:var(--muted);font-size:.78rem}
+.day .g{text-align:right}
+.day{display:grid;grid-template-columns:40px 24px 38px 44px 1fr;align-items:center;gap:6px;
+  padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:.9rem}
+.day:first-of-type{border-top:0}
+.day .p{color:var(--rain);font-size:.8rem;text-align:right}
+.range{display:flex;align-items:center;gap:6px}
+.range .lo{color:var(--cool);width:28px;text-align:right}
+.range .hi{color:var(--warm);width:28px}
+.track{flex:1;height:6px;border-radius:3px;background:var(--bg);position:relative}
+.track i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,var(--cool),var(--warm))}
+.err{border-color:var(--warm)}
+footer{font-size:.75rem;color:var(--muted);text-align:center}
+footer a{color:var(--accent)}
+.radar{position:relative;overflow:hidden;border-radius:10px;aspect-ratio:1/1;background:var(--bg);cursor:zoom-out}
+.radar img{display:block;width:100%;height:100%;transform:scale(3);transform-origin:48% 53%;transition:transform .3s}
+.radar.full{cursor:zoom-in}
+.radar.full img{transform:none}
+.rhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.rhead a{color:var(--accent);font-size:.8rem}
+.cmp{display:grid;grid-template-columns:40px 1fr 1fr 1fr 54px;gap:6px;align-items:start;padding:7px 0;
+  border-top:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:.88rem}
+.cmp.head{border-top:0;color:var(--muted);font-size:.75rem;padding-top:0}
+.cmp small{display:block;color:var(--muted);font-size:.72rem}
+.cmp .d{text-align:right;font-weight:700}
+.up{color:var(--warm)} .down{color:var(--cool)}
+.verdict{font-size:1.02rem;font-weight:600;margin-bottom:10px}
+h3{font-size:.85rem;margin:0 0 6px;color:var(--accent)}
+[hidden]{display:none!important}
+/* ===== 精簡版面：高度縮減 ===== */
+main{padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));gap:10px}
+header{flex-wrap:nowrap}
+h1{font-size:1.05rem}
+select,button{padding:5px 9px;min-height:36px}
+#reload{font-size:1.15rem;line-height:1;width:40px;padding:0}
+.card{padding:12px 14px;border-radius:12px}
+h2{margin:0 0 6px;display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+h2 small{font-weight:400;font-size:.72rem}
+.now{gap:10px}
+.now .icon{font-size:2.5rem}
+.now .temp{font-size:3rem;letter-spacing:-1px}
+.now .nd{line-height:1.35}
+.now .desc{font-size:1rem}
+.now .muted{font-size:.8rem}
+.stats{gap:6px;margin-top:10px}
+.stat{padding:5px 8px;line-height:1.25}
+.stat b{font-size:.98rem;white-space:nowrap}
+.stat span{display:block;font-size:.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat b small{font-size:.72rem;font-weight:400;color:var(--muted)}
+.hours{gap:2px;padding-bottom:2px}
+.hour{flex:0 0 50px;line-height:1.28}
+.hour .i{font-size:1.15rem}
+.day{padding:4px 0}
+.cmp{padding:5px 0}
+.verdict{margin-bottom:6px;font-size:.95rem}
+/* ===== 圖表 ===== */
+.chart{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.chart svg{display:block;overflow:visible}
+.ch text{font-family:var(--font);font-variant-numeric:tabular-nums}
+.ch .grid{stroke:var(--line);stroke-width:1}
+.ch .base{stroke:var(--muted);stroke-width:1;opacity:.5}
+.ch .ax{fill:var(--muted);font-size:10px}
+.ch .end{text-anchor:end} .ch .mid{text-anchor:middle}
+.ch .lbl{fill:var(--ink);font-size:11px;font-weight:600;paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.ch .ttl{fill:var(--muted);font-size:10px;font-weight:600}
+.ch .lt{fill:none;stroke:var(--warm);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.ch .lf{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:4 3;stroke-linejoin:round}
+.ch .rb{fill:var(--rain)}
+.ch .xh{stroke:var(--ink);stroke-width:1;opacity:.35}
+.ch .dt{stroke:var(--card);stroke-width:2}
+.ch .hit{fill:transparent}
+.ch .sel{fill:var(--bg)}
+.lg{display:inline-flex;gap:10px;align-items:center}
+.lg i{display:inline-block;width:14px;height:0;border-top:2.5px solid var(--warm);vertical-align:middle;margin-right:3px}
+.lg i.f{border-top:2px dashed var(--muted)}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;
+  padding:5px 8px;font-size:.76rem;line-height:1.4;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.15);font-variant-numeric:tabular-nums}
+.tip b{display:block}
+details{margin-top:6px}
+summary{font-size:.78rem;color:var(--accent);cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><span id="h1">嘉義天氣</span></h1>
+    <div style="display:flex;gap:8px">
+      <select id="place" aria-label="地點"></select>
+      <button id="reload" type="button" aria-label="重新整理" title="重新整理">↻</button>
+    </div>
+  </header>
+
+  <section class="card err" id="error" hidden>
+    <b>讀不到天氣資料</b>
+    <div class="muted" id="errmsg"></div>
+  </section>
+
+  <section class="card" id="nowCard">
+    <div class="now">
+      <div class="icon" id="icon">⏳</div>
+      <div class="temp"><span id="temp">--</span>°</div>
+      <div class="nd">
+        <div class="desc" id="desc">讀取中</div>
+        <div class="muted">體感 <span id="feel">--</span>° ・ <span id="lohi">--</span></div>
+        <div class="muted">日出 <span id="sun">--</span></div>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="rainp">--</b><span>今日降雨</span></div>
+      <div class="stat"><b id="hum">--</b><span>濕度</span></div>
+      <div class="stat"><b id="wind">--</b><span>風速 m/s</span></div>
+      <div class="stat"><b id="gust">--</b><span>陣風 / 今日最大</span></div>
+      <div class="stat"><b id="uv">--</b><span>紫外線最大</span></div>
+      <div class="stat"><b id="pm">--</b><span>PM2.5</span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>未來 24 小時 <small class="lg"><span><i></i>氣溫</span><span><i class="f"></i>體感</span></small></h2>
+    <div class="chart" id="c24" role="img" aria-label="未來 24 小時氣溫、體感溫度與降雨機率圖"></div>
+    <details><summary>逐時明細（含風速/陣風 m/s）</summary><div class="hours" id="hours"></div></details>
+  </section>
+
+  <section class="card">
+    <h2>一週預報 <small>點長條看細節</small></h2>
+    <div class="chart" id="c7" role="img" aria-label="一週高低溫與降雨機率圖"></div>
+    <details><summary>每日明細（含最大陣風 m/s）</summary><div id="days"></div></details>
+  </section>
+
+  <section class="card">
+    <h2>和往年同期比較</h2>
+    <h3>過去 7 天（實際）</h3>
+    <div class="verdict" id="verdict2">讀取歷史資料中</div>
+    <div id="cmp2"></div>
+    <h3 style="margin-top:18px">未來 7 天（預報）</h3>
+    <div class="verdict" id="verdict">讀取歷史資料中</div>
+    <div id="cmp"></div>
+    <div class="muted" style="margin-top:8px">氣溫為最高／最低。去年欄下方為當日雨量 mm 與最大陣風 m/s。差＝今年均溫減近 5 年同日均溫。「過去 7 天」今年與往年用同一套歷史資料，比較較嚴謹，但最近幾天的資料會延遲；「未來 7 天」是拿預報比歷史。歷史值是模式回推的網格資料，不是測站實測。</div>
+  </section>
+
+  <section class="card">
+    <div class="rhead"><h2>雷達回波</h2><a href="https://www.cwa.gov.tw/V8/C/W/OBS_Radar.html" target="_blank" rel="noopener">氣象署雷達頁</a></div>
+    <div class="radar" id="radarBox" role="button" tabindex="0" aria-label="切換雷達圖範圍：臺灣或全區">
+      <img id="radar" alt="中央氣象署雷達合成回波圖">
+    </div>
+    <div class="muted" id="radarNote" style="margin-top:8px">點一下圖片可切換臺灣／全區。圖上時間為觀測時間。</div>
+  </section>
+
+  <footer>
+    <div>更新時間 <span id="updated">--</span>（每 10 分鐘自動更新）</div>
+    <div>資料來源：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>（CC BY 4.0），非氣象署官方預報；雷達圖來源：中央氣象署</div>
+  </footer>
+</main>
+
+<script>
+const PLACES = [
+  ["嘉義市", 23.4801, 120.4491], ["民雄", 23.5516, 120.4285], ["太保", 23.4596, 120.3327],
+  ["朴子", 23.4650, 120.2470], ["布袋", 23.3780, 120.1660], ["阿里山", 23.5100, 120.8030], ["高雄市", 22.6273, 120.3014], ["麥寮", 23.7900, 120.2000]
+];
+const WMO = {0:["☀️","晴"],1:["🌤️","大致晴朗"],2:["⛅","多雲"],3:["☁️","陰"],45:["🌫️","霧"],48:["🌫️","霧"],
+  51:["🌦️","毛毛雨"],53:["🌦️","毛毛雨"],55:["🌦️","毛毛雨"],56:["🌧️","凍雨"],57:["🌧️","凍雨"],
+  61:["🌧️","小雨"],63:["🌧️","中雨"],65:["🌧️","大雨"],66:["🌧️","凍雨"],67:["🌧️","凍雨"],
+  71:["🌨️","小雪"],73:["🌨️","雪"],75:["🌨️","大雪"],77:["🌨️","雪粒"],
+  80:["🌦️","短暫陣雨"],81:["🌧️","陣雨"],82:["⛈️","強陣雨"],85:["🌨️","陣雪"],86:["🌨️","陣雪"],
+  95:["⛈️","雷雨"],96:["⛈️","雷雨夾冰雹"],99:["⛈️","雷雨夾冰雹"]};
+const DIRS = ["北","東北","東","東南","南","西南","西","西北"];
+const WEEK = ["日","一","二","三","四","五","六"];
+const $ = id => document.getElementById(id);
+const r = v => v == null ? "--" : Math.round(v);
+const wmo = (c, night) => { const w = WMO[c] || ["❔","未知"]; return [night && c <= 1 ? "🌙" : w[0], w[1]]; };
+
+const sel = $("place");
+PLACES.forEach((p, i) => sel.add(new Option(p[0], i)));
+try { sel.value = localStorage.getItem("place") || 0; } catch (e) {}
+if (sel.selectedIndex < 0) sel.value = 0;
+
+async function load() {
+  const [name, lat, lon] = PLACES[sel.value];
+  const base = `latitude=${lat}&longitude=${lon}&timezone=Asia%2FTaipei`;
+  const url = "https://api.open-meteo.com/v1/forecast?" + base +
+    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m" +
+    "&hourly=temperature_2m,apparent_temperature,precipitation_probability,weather_code,is_day,wind_speed_10m,wind_gusts_10m" +
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max,wind_gusts_10m_max" +
+    "&wind_speed_unit=ms&forecast_days=7";
+  $("h1").textContent = name + "天氣";
+  loadRadar();
+  $("reload").disabled = true;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("伺服器回應 " + res.status);
+    const data = await res.json();
+    render(data);
+    loadHist(lat, lon, data.daily);
+    loadPast(lat, lon);
+    $("error").hidden = true;
+  } catch (e) {
+    $("errmsg").textContent = "請確認網路連線後按「重新整理」。（" + e.message + "）";
+    $("error").hidden = false;
+  }
+  $("reload").disabled = false;
+  // 空氣品質是加分項，失敗不影響主畫面
+  fetch("https://air-quality-api.open-meteo.com/v1/air-quality?" + base + "&current=pm2_5")
+    .then(x => x.json()).then(a => { $("pm").textContent = r(a.current.pm2_5); })
+    .catch(() => { $("pm").textContent = "--"; });
+}
+
+const YEARS = 5;
+const shiftYear = (ds, k) => { const [y, m, d] = ds.split("-").map(Number); return new Date(Date.UTC(y - k, m - 1, d)).toISOString().slice(0, 10); };
+const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((p, c) => p + c, 0) / v.length : null; };
+const f1 = v => v == null ? "--" : v.toFixed(1);
+let histToken = 0, pastToken = 0;
+const addDays = (ds, n) => new Date(Date.parse(ds + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const md = ds => ds.slice(5).replace("-", "/");
+const arch = (lat, lon, start, end) =>
+  fetch("https://archive-api.open-meteo.com/v1/archive?latitude=" + lat + "&longitude=" + lon +
+    "&timezone=Asia%2FTaipei&wind_speed_unit=ms&start_date=" + start + "&end_date=" + end +
+    "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max")
+    .then(x => { if (!x.ok) throw new Error(x.status); return x.json(); }).then(j => j.daily);
+
+async function loadPast(lat, lon) {
+  const token = ++pastToken, today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  const key = "past1:" + lat + "," + lon + ":" + today;
+  let pack = null;
+  try { pack = JSON.parse(localStorage.getItem(key)); } catch (e) {}
+  if (!pack) {
+    $("verdict2").textContent = "讀取歷史資料中";
+    try {
+      const cur = await arch(lat, lon, addDays(today, -14), addDays(today, -1));
+      let end = cur.time.length - 1;
+      while (end >= 0 && (cur.temperature_2m_max[end] == null || cur.temperature_2m_min[end] == null)) end--;
+      if (end < 6) throw new Error("no data");
+      const now = {};
+      for (const k in cur) now[k] = cur[k].slice(end - 6, end + 1);
+      const years = await Promise.all(Array.from({ length: YEARS }, (_, i) => arch(lat, lon, shiftYear(now.time[0], i + 1), shiftYear(now.time[6], i + 1))));
+      pack = { now, years };
+      try {
+        Object.keys(localStorage).filter(k => k.startsWith("past1:") && !k.endsWith(":" + today)).forEach(k => localStorage.removeItem(k));
+        localStorage.setItem(key, JSON.stringify(pack));
+      } catch (e) {}
+    } catch (e) {
+      if (token === pastToken) { $("verdict2").textContent = "歷史資料讀取失敗，稍後按「重新整理」再試。"; $("cmp2").textContent = ""; }
+      return;
+    }
+  }
+  if (token === pastToken) renderHist(pack.now, pack.years, "verdict2", "cmp2", "今年實際", md(pack.now.time[0]) + "～" + md(pack.now.time[6]) + " ");
+}
+
+async function loadHist(lat, lon, dy) {
+  const token = ++histToken, first = dy.time[0], last = dy.time[dy.time.length - 1];
+  const key = "hist1:" + lat + "," + lon + ":" + first;
+  let years = null;
+  try { years = JSON.parse(localStorage.getItem(key)); } catch (e) {}
+  if (!years) {
+    $("verdict").textContent = "讀取歷史資料中";
+    try {
+      years = await Promise.all(Array.from({ length: YEARS }, (_, i) => arch(lat, lon, shiftYear(first, i + 1), shiftYear(last, i + 1))));
+      try {
+        Object.keys(localStorage).filter(k => k.startsWith("hist1:") && !k.endsWith(":" + first)).forEach(k => localStorage.removeItem(k));
+        localStorage.setItem(key, JSON.stringify(years));
+      } catch (e) {}
+    } catch (e) {
+      if (token === histToken) { $("verdict").textContent = "歷史資料讀取失敗，稍後按「重新整理」再試。"; $("cmp").textContent = ""; }
+      return;
+    }
+  }
+  if (token === histToken) renderHist(dy, years, "verdict", "cmp", "今年預報", "未來 7 天");
+}
+
+function renderHist(dy, years, vId, cId, nowLabel, prefix) {
+  const box = $(cId); box.textContent = "";
+  const cell = (txt, cls) => { const s = document.createElement("span"); if (cls) s.className = cls; s.textContent = txt; return s; };
+  const row = (cells, cls) => { const r0 = document.createElement("div"); r0.className = "cmp" + (cls ? " " + cls : ""); r0.append(...cells); box.append(r0); };
+  row([cell("日期"), cell(nowLabel), cell("去年同日"), cell("近 " + YEARS + " 年平均"), cell("差", "d")], "head");
+  const nowM = [], lastM = [], normM = [];
+  dy.time.forEach((t, i) => {
+    const hi = dy.temperature_2m_max[i], lo = dy.temperature_2m_min[i];
+    const ly = years[0];
+    const nHi = avg(years.map(y => y.temperature_2m_max[i])), nLo = avg(years.map(y => y.temperature_2m_min[i]));
+    const m = (hi + lo) / 2, nm = nHi == null || nLo == null ? null : (nHi + nLo) / 2;
+    const lm = ly.temperature_2m_max[i] == null ? null : (ly.temperature_2m_max[i] + ly.temperature_2m_min[i]) / 2;
+    nowM.push(m); lastM.push(lm); normM.push(nm);
+    const lastCell = cell(r(ly.temperature_2m_max[i]) + "° / " + r(ly.temperature_2m_min[i]) + "°");
+    const sm = document.createElement("small");
+    sm.textContent = "💧" + f1(ly.precipitation_sum[i]) + " 💨" + r(ly.wind_gusts_10m_max[i]);
+    lastCell.append(sm);
+    const diff = nm == null ? null : m - nm;
+    const dCell = diff == null ? cell("--", "d") :
+      cell((diff > 0.05 ? "▲" : diff < -0.05 ? "▼" : "") + Math.abs(diff).toFixed(1) + "°", "d " + (diff > 0.05 ? "up" : diff < -0.05 ? "down" : ""));
+    row([cell(md(t)), cell(r(hi) + "° / " + r(lo) + "°"), lastCell, cell(r(nHi) + "° / " + r(nLo) + "°"), dCell]);
+  });
+  const a = avg(nowM), n = avg(normM), l = avg(lastM);
+  if (a == null || n == null) { $(vId).textContent = "歷史資料不完整，無法比較。"; return; }
+  const d = a - n, word = Math.abs(d) < 0.5 ? "和近 " + YEARS + " 年同期差不多" : "比近 " + YEARS + " 年同期" + (d > 0 ? "熱 " : "冷 ") + Math.abs(d).toFixed(1) + "°";
+  const dl = l == null ? "" : "；去年同期 " + f1(l) + "°，今年" + (Math.abs(a - l) < 0.5 ? "差不多" : (a > l ? "高 " : "低 ") + Math.abs(a - l).toFixed(1) + "°");
+  $(vId).textContent = prefix + "均溫 " + f1(a) + "°，" + word + "（平均 " + f1(n) + "°）" + dl + "。";
+}
+
+function loadRadar() {
+  $("radar").src = "https://www.cwa.gov.tw/Data/radar/CV1_3600.png?t=" + Math.floor(Date.now() / 300000);
+}
+$("radar").addEventListener("error", () => {
+  $("radarBox").hidden = true;
+  $("radarNote").textContent = "雷達圖載入失敗，請改用右上角的氣象署雷達頁。";
+});
+$("radar").addEventListener("load", () => { $("radarBox").hidden = false; });
+const toggleRadar = () => $("radarBox").classList.toggle("full");
+$("radarBox").addEventListener("click", toggleRadar);
+$("radarBox").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleRadar(); } });
+
+function render(d) {
+  const c = d.current, h = d.hourly, dy = d.daily;
+  const [ic, tx] = wmo(c.weather_code, !c.is_day);
+  $("icon").textContent = ic;
+  $("temp").textContent = r(c.temperature_2m);
+  $("desc").textContent = tx;
+  $("feel").textContent = r(c.apparent_temperature);
+  $("lohi").textContent = "今日 " + r(dy.temperature_2m_min[0]) + "° / " + r(dy.temperature_2m_max[0]) + "°";
+  $("rainp").textContent = r(dy.precipitation_probability_max[0]) + "%";
+  $("hum").textContent = r(c.relative_humidity_2m) + "%";
+  $("wind").textContent = DIRS[Math.round(c.wind_direction_10m / 45) % 8] + " " + c.wind_speed_10m.toFixed(1);
+  $("gust").innerHTML = "";
+  $("gust").append(c.wind_gusts_10m == null ? "--" : c.wind_gusts_10m.toFixed(1));
+  const gm = document.createElement("small"); gm.textContent = " / " + r(dy.wind_gusts_10m_max[0]); $("gust").append(gm);
+  $("uv").textContent = dy.uv_index_max[0] == null ? "--" : dy.uv_index_max[0].toFixed(1);
+  $("sun").textContent = dy.sunrise[0].slice(11) + " ・ 日落 " + dy.sunset[0].slice(11);
+
+  let start = h.time.findIndex(t => t.slice(0, 13) >= c.time.slice(0, 13));
+  if (start < 0) start = 0;
+  const hours = $("hours"); hours.textContent = "";
+  for (let i = start; i < Math.min(start + 24, h.time.length); i++) {
+    const el = document.createElement("div"); el.className = "hour";
+    const parts = [
+      ["", i === start ? "現在" : h.time[i].slice(11, 13) + "時"],
+      ["i", wmo(h.weather_code[i], !h.is_day[i])[0]],
+      ["t", r(h.temperature_2m[i]) + "°"],
+      ["p", "💧" + r(h.precipitation_probability[i]) + "%"],
+      ["w", "💨" + r(h.wind_speed_10m[i]) + "/" + r(h.wind_gusts_10m[i])]
+    ];
+    parts.forEach(([cls, txt]) => { const s = document.createElement("div"); s.className = cls; s.textContent = txt; el.append(s); });
+    hours.append(el);
+  }
+  const end = Math.min(start + 24, h.time.length), sl = a => a.slice(start, end);
+  D24 = { t: sl(h.time), temp: sl(h.temperature_2m), feel: sl(h.apparent_temperature), p: sl(h.precipitation_probability),
+    w: sl(h.wind_speed_10m), g: sl(h.wind_gusts_10m), code: sl(h.weather_code) };
+  D7 = dy;
+  drawCharts();
+
+  const lo = Math.min(...dy.temperature_2m_min), hi = Math.max(...dy.temperature_2m_max), span = (hi - lo) || 1;
+  const days = $("days"); days.textContent = "";
+  dy.time.forEach((t, i) => {
+    const date = new Date(t + "T00:00:00");
+    const row = document.createElement("div"); row.className = "day";
+    const a = (dy.temperature_2m_min[i] - lo) / span * 100, b = (dy.temperature_2m_max[i] - lo) / span * 100;
+    const mk = (cls, txt) => { const s = document.createElement("span"); if (cls) s.className = cls; s.textContent = txt; return s; };
+    const range = mk("range", "");
+    const track = mk("track", ""); const bar = document.createElement("i");
+    bar.style.left = a + "%"; bar.style.width = Math.max(b - a, 4) + "%"; track.append(bar);
+    range.append(mk("lo", r(dy.temperature_2m_min[i]) + "°"), track, mk("hi", r(dy.temperature_2m_max[i]) + "°"));
+    const w = wmo(dy.weather_code[i]);
+    const icon = mk("", w[0]); icon.title = w[1];
+    row.append(mk("", i === 0 ? "今天" : "週" + WEEK[date.getDay()]), icon,
+      mk("p", r(dy.precipitation_probability_max[i]) + "%"), mk("g", "💨" + r(dy.wind_gusts_10m_max[i])), range);
+    days.append(row);
+  });
+  $("updated").textContent = new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" });
+  document.title = PLACES[sel.value][0] + " " + r(c.temperature_2m) + "° " + tx;
+}
+
+/* ===== 圖表（純 SVG，不依賴外部套件） ===== */
+let D24 = null, D7 = null;
+const NS = "http://www.w3.org/2000/svg";
+const S = (tag, at, p) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (p) p.append(e); return e; };
+const T = (p, x, y, s, cls) => { const e = S("text", { x, y, class: cls }, p); e.textContent = s; return e; };
+const pathOf = (xs, ys) => xs.map((x, i) => ys[i] == null ? "" : (i && ys[i - 1] != null ? "L" : "M") + x.toFixed(1) + " " + ys[i].toFixed(1)).join("");
+function tipAt(box, px, lines) {
+  let tip = box.querySelector(".tip");
+  if (!tip) { tip = document.createElement("div"); tip.className = "tip"; box.append(tip); }
+  tip.textContent = "";
+  lines.forEach((s, i) => { const e = document.createElement(i ? "div" : "b"); e.textContent = s; tip.append(e); });
+  tip.hidden = false;
+  const W = box.clientWidth, tw = tip.offsetWidth;
+  tip.style.left = Math.max(0, Math.min(W - tw, px > W / 2 ? px - tw - 10 : px + 10)) + "px";
+}
+function bindHover(box, svg, pick) {
+  const fn = e => { const rc = svg.getBoundingClientRect(); pick(e.clientX - rc.left); };
+  svg.addEventListener("pointermove", fn);
+  svg.addEventListener("pointerdown", fn);
+  svg.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") pick(null); });
+}
+
+function chart24() {
+  const d = D24, box = $("c24"); box.textContent = "";
+  const W = box.clientWidth || 340, n = d.t.length;
+  const L = 28, R = 30, TP = 16, HA = 130, G = 20, HB = 44, B = 18, H = TP + HA + G + HB + B;
+  const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "ch" }, box);
+  const x = i => L + (W - L - R) * i / (n - 1);
+  const vals = d.temp.concat(d.feel).filter(v => v != null);
+  const lo = Math.floor(Math.min(...vals)) - 1, hi = Math.ceil(Math.max(...vals)) + 1;
+  const y = v => TP + HA * (1 - (v - lo) / (hi - lo));
+  const st = hi - lo > 12 ? 4 : 2;
+  for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) {
+    S("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: "grid" }, svg);
+    T(svg, L - 4, y(v) + 3.5, v + "°", "ax end");
+  }
+  // 降雨機率面板（獨立刻度，不共用 Y 軸）
+  const yb0 = TP + HA + G + HB, bw = Math.max(2, (W - L - R) / (n - 1) - 2);
+  T(svg, L, TP + HA + G - 6, "💧 降雨機率 %", "ttl");
+  [0, 50, 100].forEach(v => { const yy = yb0 - HB * v / 100;
+    S("line", { x1: L, x2: W - R, y1: yy, y2: yy, class: v ? "grid" : "base" }, svg); T(svg, L - 4, yy + 3.5, v, "ax end"); });
+  d.p.forEach((p, i) => { if (!p) return; const hh = HB * p / 100;
+    S("rect", { x: Math.max(L + 1, Math.min(W - R - bw, x(i) - bw / 2)), y: yb0 - hh, width: bw, height: hh, rx: Math.min(2, bw / 2), class: "rb" }, svg); });
+  // 時間軸
+  d.t.forEach((t, i) => { if (i % 3) return;
+    const hr = +t.slice(11, 13); T(svg, x(i), H - 4, i === 0 ? "現在" : hr === 0 ? "明天" : hr + "時", "ax mid"); });
+  // 線
+  const xs = d.t.map((_, i) => x(i));
+  S("path", { d: pathOf(xs, d.feel.map(v => v == null ? null : y(v))), class: "lf" }, svg);
+  S("path", { d: pathOf(xs, d.temp.map(v => v == null ? null : y(v))), class: "lt" }, svg);
+  // 最高／最低點標註
+  const tv = d.temp.map(v => v == null ? NaN : v);
+  const iMax = tv.indexOf(Math.max(...tv.filter(Number.isFinite)));
+  const iMin = tv.indexOf(Math.min(...tv.filter(Number.isFinite)));
+  [[iMax, -7], [iMin, 14]].forEach(([i, dy]) => { if (i < 0) return;
+    S("circle", { cx: x(i), cy: y(d.temp[i]), r: 3.5, fill: "var(--warm)", class: "dt" }, svg);
+    T(svg, Math.max(L + 10, Math.min(W - R - 10, x(i))), y(d.temp[i]) + dy, r(d.temp[i]) + "°", "lbl mid"); });
+  // 互動：十字線＋提示框
+  const xh = S("line", { y1: TP, y2: yb0, class: "xh", visibility: "hidden" }, svg);
+  const d1 = S("circle", { r: 4, fill: "var(--warm)", class: "dt", visibility: "hidden" }, svg);
+  const d2 = S("circle", { r: 3.5, fill: "var(--muted)", class: "dt", visibility: "hidden" }, svg);
+  S("rect", { x: 0, y: 0, width: W, height: H, class: "hit" }, svg);
+  bindHover(box, svg, px => {
+    const tip = box.querySelector(".tip");
+    if (px == null) { [xh, d1, d2].forEach(e => e.setAttribute("visibility", "hidden")); if (tip) tip.hidden = true; return; }
+    const i = Math.max(0, Math.min(n - 1, Math.round((px - L) / (W - L - R) * (n - 1))));
+    xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i));
+    d1.setAttribute("cx", x(i)); d1.setAttribute("cy", y(d.temp[i]));
+    d2.setAttribute("cx", x(i)); d2.setAttribute("cy", y(d.feel[i]));
+    [xh, d1, d2].forEach(e => e.setAttribute("visibility", "visible"));
+    const [ic, tx] = wmo(d.code[i]);
+    tipAt(box, x(i), [(i === 0 ? "現在" : d.t[i].slice(11, 16)) + " " + ic + tx, "氣溫 " + r(d.temp[i]) + "°　體感 " + r(d.feel[i]) + "°",
+      "💧 降雨 " + r(d.p[i]) + "%", "💨 " + r(d.w[i]) + " / 陣風 " + r(d.g[i]) + " m/s"]);
+  });
+}
+
+function chart7() {
+  const d = D7, box = $("c7"); box.textContent = "";
+  const W = box.clientWidth || 340, n = d.time.length;
+  const L = 6, R = 6, TP = 18, HA = 120, PB = 18, G = 22, HB = 40, B = 38, H = TP + HA + PB + G + HB + B;
+  const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "ch" }, box);
+  const defs = S("defs", {}, svg), gr = S("linearGradient", { id: "g7", x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+  S("stop", { offset: 0, "stop-color": "var(--warm)" }, gr); S("stop", { offset: 1, "stop-color": "var(--cool)" }, gr);
+  const cw = (W - L - R) / n, cx = i => L + cw * (i + .5);
+  const lo = Math.min(...d.temperature_2m_min), hi = Math.max(...d.temperature_2m_max), sp = (hi - lo) || 1;
+  const y = v => TP + HA * (1 - (v - lo) / sp);
+  const sel = S("rect", { y: 0, width: cw, height: H, rx: 8, class: "sel", visibility: "hidden" }, svg);
+  const mx = d.temperature_2m_max.indexOf(hi), mn = d.temperature_2m_min.indexOf(lo);
+  d.time.forEach((t, i) => {
+    const a = y(d.temperature_2m_max[i]), b = y(d.temperature_2m_min[i]), bw = Math.min(14, cw * .4);
+    S("rect", { x: cx(i) - bw / 2, y: a, width: bw, height: Math.max(b - a, 4), rx: 4, fill: "url(#g7)" }, svg);
+    const hl = T(svg, cx(i), a - 5, r(d.temperature_2m_max[i]) + "°", "lbl mid"); if (i !== mx) hl.style.fontWeight = 400;
+    const ll = T(svg, cx(i), b + 13, r(d.temperature_2m_min[i]) + "°", "ax mid"); if (i === mn) ll.setAttribute("class", "lbl mid");
+  });
+  const yb0 = TP + HA + PB + G + HB;
+  T(svg, L, TP + HA + PB + G - 6, "💧 降雨機率 %", "ttl");
+  S("line", { x1: L, x2: W - R, y1: yb0, y2: yb0, class: "base" }, svg);
+  d.time.forEach((t, i) => {
+    const p = d.precipitation_probability_max[i] || 0, hh = HB * p / 100, bw = Math.min(22, cw * .55);
+    if (p) S("rect", { x: cx(i) - bw / 2, y: yb0 - hh, width: bw, height: hh, rx: Math.min(4, hh / 2), class: "rb" }, svg);
+    if (p >= 20) T(svg, cx(i), yb0 - hh - 3, p + "%", "ax mid");
+    const date = new Date(t + "T00:00:00");
+    T(svg, cx(i), yb0 + 16, wmo(d.weather_code[i])[0], "mid");
+    T(svg, cx(i), yb0 + 32, i === 0 ? "今天" : "週" + WEEK[date.getDay()], i === 0 ? "lbl mid" : "ax mid");
+  });
+  S("rect", { x: 0, y: 0, width: W, height: H, class: "hit" }, svg);
+  bindHover(box, svg, px => {
+    const tip = box.querySelector(".tip");
+    if (px == null) { sel.setAttribute("visibility", "hidden"); if (tip) tip.hidden = true; return; }
+    const i = Math.max(0, Math.min(n - 1, Math.floor((px - L) / cw)));
+    sel.setAttribute("x", L + cw * i); sel.setAttribute("visibility", "visible");
+    const w = wmo(d.weather_code[i]), t = d.time[i];
+    tipAt(box, cx(i), [md(t) + "（" + (i === 0 ? "今天" : "週" + WEEK[new Date(t + "T00:00:00").getDay()]) + "）" + w[0] + w[1],
+      "高 " + r(d.temperature_2m_max[i]) + "°　低 " + r(d.temperature_2m_min[i]) + "°",
+      "💧 降雨 " + r(d.precipitation_probability_max[i]) + "%", "💨 最大陣風 " + r(d.wind_gusts_10m_max[i]) + " m/s"]);
+  });
+}
+
+function drawCharts() { if (D24) chart24(); if (D7) chart7(); }
+let rzT; window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(drawCharts, 150); });
+
+sel.addEventListener("change", () => { try { localStorage.setItem("place", sel.value); } catch (e) {} load(); });
+$("reload").addEventListener("click", load);
+setInterval(load, 10 * 60 * 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+load();
+</script>
+</body>
+</html>
