@@ -65,7 +65,8 @@ footer a{color:var(--accent)}
 .cmp small{display:block;color:var(--muted);font-size:.72rem}
 .cmp .d{text-align:right;font-weight:700}
 .up{color:var(--warm)} .down{color:var(--cool)}
-#verdict{font-size:1.02rem;font-weight:600;margin-bottom:10px}
+.verdict{font-size:1.02rem;font-weight:600;margin-bottom:10px}
+h3{font-size:.85rem;margin:0 0 6px;color:var(--accent)}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -117,9 +118,13 @@ footer a{color:var(--accent)}
 
   <section class="card">
     <h2>和往年同期比較</h2>
-    <div id="verdict">讀取歷史資料中</div>
+    <h3>過去 7 天（實際）</h3>
+    <div class="verdict" id="verdict2">讀取歷史資料中</div>
+    <div id="cmp2"></div>
+    <h3 style="margin-top:18px">未來 7 天（預報）</h3>
+    <div class="verdict" id="verdict">讀取歷史資料中</div>
     <div id="cmp"></div>
-    <div class="muted" style="margin-top:8px">氣溫為最高／最低。去年欄下方為當日雨量 mm 與最大陣風 m/s。差＝今年預報均溫減近 5 年同日均溫。歷史值是模式回推的網格資料，不是測站實測。</div>
+    <div class="muted" style="margin-top:8px">氣溫為最高／最低。去年欄下方為當日雨量 mm 與最大陣風 m/s。差＝今年均溫減近 5 年同日均溫。「過去 7 天」今年與往年用同一套歷史資料，比較較嚴謹，但最近幾天的資料會延遲；「未來 7 天」是拿預報比歷史。歷史值是模式回推的網格資料，不是測站實測。</div>
   </section>
 
   <section class="card">
@@ -175,6 +180,7 @@ async function load() {
     const data = await res.json();
     render(data);
     loadHist(lat, lon, data.daily);
+    loadPast(lat, lon);
     $("error").hidden = true;
   } catch (e) {
     $("errmsg").textContent = "請確認網路連線後按「重新整理」。（" + e.message + "）";
@@ -191,7 +197,42 @@ const YEARS = 5;
 const shiftYear = (ds, k) => { const [y, m, d] = ds.split("-").map(Number); return new Date(Date.UTC(y - k, m - 1, d)).toISOString().slice(0, 10); };
 const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((p, c) => p + c, 0) / v.length : null; };
 const f1 = v => v == null ? "--" : v.toFixed(1);
-let histToken = 0;
+let histToken = 0, pastToken = 0;
+const addDays = (ds, n) => new Date(Date.parse(ds + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const md = ds => ds.slice(5).replace("-", "/");
+const arch = (lat, lon, start, end) =>
+  fetch("https://archive-api.open-meteo.com/v1/archive?latitude=" + lat + "&longitude=" + lon +
+    "&timezone=Asia%2FTaipei&wind_speed_unit=ms&start_date=" + start + "&end_date=" + end +
+    "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max")
+    .then(x => { if (!x.ok) throw new Error(x.status); return x.json(); }).then(j => j.daily);
+
+async function loadPast(lat, lon) {
+  const token = ++pastToken, today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  const key = "past1:" + lat + "," + lon + ":" + today;
+  let pack = null;
+  try { pack = JSON.parse(localStorage.getItem(key)); } catch (e) {}
+  if (!pack) {
+    $("verdict2").textContent = "讀取歷史資料中";
+    try {
+      const cur = await arch(lat, lon, addDays(today, -14), addDays(today, -1));
+      let end = cur.time.length - 1;
+      while (end >= 0 && (cur.temperature_2m_max[end] == null || cur.temperature_2m_min[end] == null)) end--;
+      if (end < 6) throw new Error("no data");
+      const now = {};
+      for (const k in cur) now[k] = cur[k].slice(end - 6, end + 1);
+      const years = await Promise.all(Array.from({ length: YEARS }, (_, i) => arch(lat, lon, shiftYear(now.time[0], i + 1), shiftYear(now.time[6], i + 1))));
+      pack = { now, years };
+      try {
+        Object.keys(localStorage).filter(k => k.startsWith("past1:") && !k.endsWith(":" + today)).forEach(k => localStorage.removeItem(k));
+        localStorage.setItem(key, JSON.stringify(pack));
+      } catch (e) {}
+    } catch (e) {
+      if (token === pastToken) { $("verdict2").textContent = "歷史資料讀取失敗，稍後按「重新整理」再試。"; $("cmp2").textContent = ""; }
+      return;
+    }
+  }
+  if (token === pastToken) renderHist(pack.now, pack.years, "verdict2", "cmp2", "今年實際", md(pack.now.time[0]) + "～" + md(pack.now.time[6]) + " ");
+}
 
 async function loadHist(lat, lon, dy) {
   const token = ++histToken, first = dy.time[0], last = dy.time[dy.time.length - 1];
@@ -201,11 +242,7 @@ async function loadHist(lat, lon, dy) {
   if (!years) {
     $("verdict").textContent = "讀取歷史資料中";
     try {
-      years = await Promise.all(Array.from({ length: YEARS }, (_, i) =>
-        fetch("https://archive-api.open-meteo.com/v1/archive?latitude=" + lat + "&longitude=" + lon +
-          "&timezone=Asia%2FTaipei&wind_speed_unit=ms&start_date=" + shiftYear(first, i + 1) + "&end_date=" + shiftYear(last, i + 1) +
-          "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max")
-          .then(x => { if (!x.ok) throw new Error(x.status); return x.json(); }).then(j => j.daily)));
+      years = await Promise.all(Array.from({ length: YEARS }, (_, i) => arch(lat, lon, shiftYear(first, i + 1), shiftYear(last, i + 1))));
       try {
         Object.keys(localStorage).filter(k => k.startsWith("hist1:") && !k.endsWith(":" + first)).forEach(k => localStorage.removeItem(k));
         localStorage.setItem(key, JSON.stringify(years));
@@ -215,14 +252,14 @@ async function loadHist(lat, lon, dy) {
       return;
     }
   }
-  if (token === histToken) renderHist(dy, years);
+  if (token === histToken) renderHist(dy, years, "verdict", "cmp", "今年預報", "未來 7 天");
 }
 
-function renderHist(dy, years) {
-  const box = $("cmp"); box.textContent = "";
+function renderHist(dy, years, vId, cId, nowLabel, prefix) {
+  const box = $(cId); box.textContent = "";
   const cell = (txt, cls) => { const s = document.createElement("span"); if (cls) s.className = cls; s.textContent = txt; return s; };
   const row = (cells, cls) => { const r0 = document.createElement("div"); r0.className = "cmp" + (cls ? " " + cls : ""); r0.append(...cells); box.append(r0); };
-  row([cell("日期"), cell("今年預報"), cell("去年同日"), cell("近 " + YEARS + " 年平均"), cell("差", "d")], "head");
+  row([cell("日期"), cell(nowLabel), cell("去年同日"), cell("近 " + YEARS + " 年平均"), cell("差", "d")], "head");
   const nowM = [], lastM = [], normM = [];
   dy.time.forEach((t, i) => {
     const hi = dy.temperature_2m_max[i], lo = dy.temperature_2m_min[i];
@@ -238,13 +275,13 @@ function renderHist(dy, years) {
     const diff = nm == null ? null : m - nm;
     const dCell = diff == null ? cell("--", "d") :
       cell((diff > 0.05 ? "▲" : diff < -0.05 ? "▼" : "") + Math.abs(diff).toFixed(1) + "°", "d " + (diff > 0.05 ? "up" : diff < -0.05 ? "down" : ""));
-    row([cell(t.slice(5).replace("-", "/")), cell(r(hi) + "° / " + r(lo) + "°"), lastCell, cell(r(nHi) + "° / " + r(nLo) + "°"), dCell]);
+    row([cell(md(t)), cell(r(hi) + "° / " + r(lo) + "°"), lastCell, cell(r(nHi) + "° / " + r(nLo) + "°"), dCell]);
   });
   const a = avg(nowM), n = avg(normM), l = avg(lastM);
-  if (a == null || n == null) { $("verdict").textContent = "歷史資料不完整，無法比較。"; return; }
+  if (a == null || n == null) { $(vId).textContent = "歷史資料不完整，無法比較。"; return; }
   const d = a - n, word = Math.abs(d) < 0.5 ? "和近 " + YEARS + " 年同期差不多" : "比近 " + YEARS + " 年同期" + (d > 0 ? "熱 " : "冷 ") + Math.abs(d).toFixed(1) + "°";
   const dl = l == null ? "" : "；去年同期 " + f1(l) + "°，今年" + (Math.abs(a - l) < 0.5 ? "差不多" : (a > l ? "高 " : "低 ") + Math.abs(a - l).toFixed(1) + "°");
-  $("verdict").textContent = "未來 7 天均溫 " + f1(a) + "°，" + word + "（平均 " + f1(n) + "°）" + dl + "。";
+  $(vId).textContent = prefix + "均溫 " + f1(a) + "°，" + word + "（平均 " + f1(n) + "°）" + dl + "。";
 }
 
 function loadRadar() {
