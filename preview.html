@@ -119,6 +119,20 @@ h2 small{font-weight:400;font-size:.72rem}
 .tip b{display:block}
 details{margin-top:6px}
 summary{font-size:.78rem;color:var(--accent);cursor:pointer}
+/* ===== 官方分級上色 ===== */
+:root{--lv1:#2e9d4f;--lv2:#d4a30a;--lv3:#e8731a;--lv4:#d63a3a;--lv5:#8a4fc4;--lvn:#7fb3d5}
+.stat{border-left:4px solid transparent}
+.stat.l1{border-left-color:var(--lv1)} .stat.l2{border-left-color:var(--lv2)} .stat.l3{border-left-color:var(--lv3)}
+.stat.l4{border-left-color:var(--lv4)} .stat.l5{border-left-color:var(--lv5)} .stat.ln{border-left-color:var(--lvn)}
+.tag{display:inline-block;font-size:.66rem;font-weight:700;line-height:1;padding:2px 4px;border-radius:4px;margin-left:4px;vertical-align:2px;color:#fff}
+.stat .tag{display:inline-block;color:#fff;font-size:.66rem;overflow:visible}
+.tag.l1{background:var(--lv1)} .tag.l2,.stat .tag.l2{background:var(--lv2);color:#1d1600} .tag.l3{background:var(--lv3)}
+.tag.l4{background:var(--lv4)} .tag.l5{background:var(--lv5)} .tag.ln,.stat .tag.ln{background:var(--lvn);color:#0c2433}
+.ch .th{stroke-width:1.2;stroke-dasharray:5 3;fill:none}
+.ch .lg2{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
+.std{font-size:.74rem;color:var(--muted);line-height:1.5}
+.std table{border-collapse:collapse;margin:4px 0 8px}
+.std td{padding:1px 6px 1px 0;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -152,18 +166,32 @@ summary{font-size:.78rem;color:var(--accent);cursor:pointer}
       <div class="stat"><b id="wind">--</b><span>風速 m/s</span></div>
       <div class="stat"><b id="gust">--</b><span>陣風 / 今日最大</span></div>
       <div class="stat"><b id="uv">--</b><span>紫外線最大</span></div>
-      <div class="stat"><b id="pm">--</b><span>PM2.5</span></div>
+      <div class="stat"><b id="pm">--</b><span id="pml">PM2.5 24h均</span></div>
     </div>
+    <details><summary>分級標準</summary><div class="std">
+      <b>💨 陣風（氣象署陸上強風燈號）</b>
+      <table><tr><td><span class="tag ln">留意</span></td><td>≥ 10.8 m/s（6 級，自訂，非官方）</td></tr>
+      <tr><td><span class="tag l2">黃燈</span></td><td>≥ 17.2 m/s（8 級）</td></tr>
+      <tr><td><span class="tag l3">橙燈</span></td><td>≥ 28.5 m/s（11 級）</td></tr>
+      <tr><td><span class="tag l4">紅燈</span></td><td>≥ 41.5 m/s（14 級）</td></tr></table>
+      <b>☀️ 紫外線（環境部）</b>
+      <table><tr><td><span class="tag l1">低量</span> 0–2</td><td><span class="tag l2">中量</span> 3–5</td><td><span class="tag l3">高量</span> 6–7</td></tr>
+      <tr><td><span class="tag l4">過量</span> 8–10</td><td><span class="tag l5">危險</span> 11+</td><td></td></tr></table>
+      <b>😷 PM2.5（環境部 AQI，24 小時平均 μg/m³，2025 年起）</b>
+      <table><tr><td><span class="tag l1">良好</span> 0–12.4</td><td><span class="tag l2">普通</span> 12.5–30.4</td></tr>
+      <tr><td><span class="tag l3">敏感族群不健康</span> 30.5–50.4</td><td><span class="tag l4">不健康</span> 50.5+</td></tr></table>
+      資料為 Open-Meteo 模式值，非測站實測；PM2.5 以過去 24 小時逐時值平均後分級。
+    </div></details>
   </section>
 
   <section class="card">
     <h2>未來 24 小時 <small class="lg"><span><i></i>氣溫</span><span><i class="f"></i>體感</span></small></h2>
-    <div class="chart" id="c24" role="img" aria-label="未來 24 小時氣溫、體感溫度與降雨機率圖"></div>
+    <div class="chart" id="c24" role="img" aria-label="未來 24 小時氣溫、體感溫度、降雨機率與陣風圖"></div>
     <details><summary>逐時明細（含風速/陣風 m/s）</summary><div class="hours" id="hours"></div></details>
   </section>
 
   <section class="card">
-    <h2>一週預報 <small>點長條看細節</small></h2>
+    <h2>一週預報 <small>☀ 紫外線依分級上色・點長條看細節</small></h2>
     <div class="chart" id="c7" role="img" aria-label="一週高低溫與降雨機率圖"></div>
     <details><summary>每日明細（含最大陣風 m/s）</summary><div id="days"></div></details>
   </section>
@@ -240,9 +268,9 @@ async function load() {
   }
   $("reload").disabled = false;
   // 空氣品質是加分項，失敗不影響主畫面
-  fetch("https://air-quality-api.open-meteo.com/v1/air-quality?" + base + "&current=pm2_5")
-    .then(x => x.json()).then(a => { $("pm").textContent = r(a.current.pm2_5); })
-    .catch(() => { $("pm").textContent = "--"; });
+  fetch("https://air-quality-api.open-meteo.com/v1/air-quality?" + base + "&current=pm2_5&hourly=pm2_5&past_days=1&forecast_days=1")
+    .then(x => x.json()).then(renderPM)
+    .catch(() => { $("pm").textContent = "--"; setLv($("pm").parentNode, null); });
 }
 
 const YEARS = 5;
@@ -348,6 +376,29 @@ const toggleRadar = () => $("radarBox").classList.toggle("full");
 $("radarBox").addEventListener("click", toggleRadar);
 $("radarBox").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleRadar(); } });
 
+/* ===== 官方分級 ===== */
+// 回傳 [等級 class, 文字]；null 表示不標示
+const gustLv = g => g == null ? null : g >= 41.5 ? ["l4", "紅燈"] : g >= 28.5 ? ["l3", "橙燈"] : g >= 17.2 ? ["l2", "黃燈"] : g >= 10.8 ? ["ln", "留意"] : null;
+const uvLv = u => u == null ? null : (u = Math.round(u)) >= 11 ? ["l5", "危險"] : u >= 8 ? ["l4", "過量"] : u >= 6 ? ["l3", "高量"] : u >= 3 ? ["l2", "中量"] : ["l1", "低量"];
+// 環境部 AQI 以小數第一位判斷
+const pmLv = v => { if (v == null) return null; v = Math.round(v * 10) / 10;
+  return v >= 50.5 ? ["l4", "不健康"] : v >= 30.5 ? ["l3", "敏感族群"] : v >= 12.5 ? ["l2", "普通"] : ["l1", "良好"]; };
+const tag = lv => { const s = document.createElement("span"); s.className = "tag " + lv[0]; s.textContent = lv[1]; return s; };
+const setLv = (el, lv) => { el.classList.remove("l1", "l2", "l3", "l4", "l5", "ln"); if (lv) el.classList.add(lv[0]); };
+
+function renderPM(a) {
+  const h = a.hourly, nowH = a.current.time.slice(0, 13);
+  let i = h.time.findIndex(t => t.slice(0, 13) === nowH);
+  if (i < 0) i = h.time.length - 1;
+  const win = h.pm2_5.slice(Math.max(0, i - 23), i + 1).filter(v => v != null);
+  const ok = win.length >= 18, v = ok ? avg(win) : a.current.pm2_5;
+  const lv = pmLv(v), el = $("pm");
+  el.textContent = v == null ? "--" : f1(v);
+  if (lv) el.append(tag(lv));
+  setLv(el.parentNode, lv);
+  $("pml").textContent = ok ? "PM2.5 24h均・即時 " + r(a.current.pm2_5) : "PM2.5 即時（資料不足）";
+}
+
 function render(d) {
   const c = d.current, h = d.hourly, dy = d.daily;
   const [ic, tx] = wmo(c.weather_code, !c.is_day);
@@ -362,7 +413,14 @@ function render(d) {
   $("gust").innerHTML = "";
   $("gust").append(c.wind_gusts_10m == null ? "--" : c.wind_gusts_10m.toFixed(1));
   const gm = document.createElement("small"); gm.textContent = " / " + r(dy.wind_gusts_10m_max[0]); $("gust").append(gm);
-  $("uv").textContent = dy.uv_index_max[0] == null ? "--" : dy.uv_index_max[0].toFixed(1);
+  // 陣風依「現在」與「今日最大」較嚴重者上色
+  const gl = gustLv(Math.max(c.wind_gusts_10m || 0, dy.wind_gusts_10m_max[0] || 0));
+  if (gl) $("gust").append(tag(gl));
+  setLv($("gust").parentNode, gl);
+  const uvv = dy.uv_index_max[0], ul = uvLv(uvv);
+  $("uv").textContent = uvv == null ? "--" : uvv.toFixed(1);
+  if (ul) $("uv").append(tag(ul));
+  setLv($("uv").parentNode, ul);
   $("sun").textContent = dy.sunrise[0].slice(11) + " ・ 日落 " + dy.sunset[0].slice(11);
 
   let start = h.time.findIndex(t => t.slice(0, 13) >= c.time.slice(0, 13));
@@ -441,7 +499,7 @@ function bindHover(box, svg, pick) {
 function chart24() {
   const d = D24, box = $("c24"); box.textContent = "";
   const W = box.clientWidth || 340, n = d.t.length;
-  const L = 28, R = 30, TP = 16, HA = 130, G = 34, HB = 44, B = 18, H = TP + HA + G + HB + B;
+  const L = 28, R = 30, TP = 16, HA = 130, G = 34, HB = 44, GG = 30, HG = 46, B = 18, H = TP + HA + G + HB + GG + HG + B;
   const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "ch" }, box);
   const x = i => L + (W - L - R) * i / (n - 1);
   const vals = d.temp.concat(d.feel).filter(v => v != null);
@@ -459,6 +517,20 @@ function chart24() {
     S("line", { x1: L, x2: W - R, y1: yy, y2: yy, class: v ? "grid" : "base" }, svg); T(svg, L - 4, yy + 3.5, v, "ax end"); });
   d.p.forEach((p, i) => { if (!p) return; const hh = HB * p / 100;
     S("rect", { x: Math.max(L + 1, Math.min(W - R - bw, x(i) - bw / 2)), y: yb0 - hh, width: bw, height: hh, rx: Math.min(2, bw / 2), class: "rb" }, svg); });
+  // 陣風面板：官方黃燈 17.2、自訂留意 10.8 兩條門檻虛線
+  const yg0 = yb0 + GG + HG, gv = d.g.filter(v => v != null), gTop = Math.max(20, Math.ceil((Math.max(0, ...gv) + 2) / 5) * 5);
+  const yg = v => yg0 - HG * v / gTop;
+  T(svg, L, yb0 + 22, "💨 陣風 m/s", "ttl");
+  S("line", { x1: L, x2: W - R, y1: yg0, y2: yg0, class: "base" }, svg);
+  T(svg, L - 4, yg0 + 3.5, 0, "ax end");
+  [[10.8, "var(--lvn)", "留意"], [17.2, "var(--lv2)", "黃燈"], [28.5, "var(--lv3)", "橙燈"], [41.5, "var(--lv4)", "紅燈"]].forEach(([v, col, nm]) => {
+    if (v > gTop) return;
+    S("line", { x1: L, x2: W - R, y1: yg(v), y2: yg(v), class: "th", stroke: col }, svg);
+    const tt = T(svg, W - R + 3, yg(v) + 3.5, nm, "ax"); tt.style.fill = col; tt.style.fontWeight = 700;
+  });
+  S("path", { d: pathOf(d.t.map((_, i) => x(i)), d.g.map(v => v == null ? null : yg(v))), class: "lg2" }, svg);
+  const giM = d.g.indexOf(Math.max(...gv));
+  if (giM >= 0) T(svg, Math.max(L + 10, Math.min(W - R - 10, x(giM))), yg(d.g[giM]) - 5, r(d.g[giM]), "lbl mid");
   // 時間軸
   d.t.forEach((t, i) => { if (i % 3) return;
     const hr = +t.slice(11, 13); T(svg, x(i), H - 4, i === 0 ? "現在" : hr === 0 ? "明天" : hr + "時", "ax mid"); });
@@ -474,7 +546,7 @@ function chart24() {
     S("circle", { cx: x(i), cy: y(d.temp[i]), r: 3.5, fill: "var(--warm)", class: "dt" }, svg);
     T(svg, Math.max(L + 18, Math.min(W - R - 12, x(i))), y(d.temp[i]) + dy, r(d.temp[i]) + "°", "lbl mid"); });
   // 互動：十字線＋提示框
-  const xh = S("line", { y1: TP, y2: yb0, class: "xh", visibility: "hidden" }, svg);
+  const xh = S("line", { y1: TP, y2: yg0, class: "xh", visibility: "hidden" }, svg);
   const d1 = S("circle", { r: 4, fill: "var(--warm)", class: "dt", visibility: "hidden" }, svg);
   const d2 = S("circle", { r: 3.5, fill: "var(--muted)", class: "dt", visibility: "hidden" }, svg);
   S("rect", { x: 0, y: 0, width: W, height: H, class: "hit" }, svg);
@@ -489,7 +561,7 @@ function chart24() {
     [xh, d1, d2].forEach(e => e.setAttribute("visibility", "visible"));
     const [ic, tx] = wmo(d.code[i]);
     tipAt(box, x(i), [(i === 0 ? "現在" : d.t[i].slice(11, 16)) + " " + ic + tx, "氣溫 " + r(d.temp[i]) + "°　體感 " + r(d.feel[i]) + "°",
-      "💧 降雨 " + r(d.p[i]) + "%", "💨 " + r(d.w[i]) + " / 陣風 " + r(d.g[i]) + " m/s"]);
+      "💧 降雨 " + r(d.p[i]) + "%", "💨 " + r(d.w[i]) + " / 陣風 " + r(d.g[i]) + " m/s" + ((gustLv(d.g[i]) || [, ""])[1] ? "（" + gustLv(d.g[i])[1] + "）" : "")]);
     return i;
   });
 }
@@ -497,7 +569,7 @@ function chart24() {
 function chart7() {
   const d = D7, box = $("c7"); box.textContent = "";
   const W = box.clientWidth || 340, n = d.time.length;
-  const L = 6, R = 6, TP = 18, HA = 120, PB = 18, G = 36, HB = 40, B = 38, H = TP + HA + PB + G + HB + B;
+  const L = 6, R = 6, TP = 18, HA = 120, PB = 18, G = 36, HB = 40, B = 62, H = TP + HA + PB + G + HB + B;
   const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "ch" }, box);
   const defs = S("defs", {}, svg), gr = S("linearGradient", { id: "g7", x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
   S("stop", { offset: 0, "stop-color": "var(--warm)" }, gr); S("stop", { offset: 1, "stop-color": "var(--cool)" }, gr);
@@ -522,6 +594,14 @@ function chart7() {
     const date = new Date(t + "T00:00:00");
     T(svg, cx(i), yb0 + 16, wmo(d.weather_code[i])[0], "mid");
     T(svg, cx(i), yb0 + 32, i === 0 ? "今天" : "週" + WEEK[date.getDay()], i === 0 ? "lbl mid" : "ax mid");
+    // 紫外線：依環境部分級上色的小方塊
+    const u = d.uv_index_max[i], ul = uvLv(u);
+    if (ul) {
+      const cwid = Math.min(30, cw * .8);
+      S("rect", { x: cx(i) - cwid / 2, y: yb0 + 40, width: cwid, height: 16, rx: 4, fill: "var(--lv" + ul[0].slice(1) + ")" }, svg);
+      const ut = T(svg, cx(i), yb0 + 52, "☀" + r(u), "mid"); ut.style.fontSize = "10px"; ut.style.fontWeight = 700;
+      ut.style.fill = ul[0] === "l2" ? "#1d1600" : "#fff";
+    }
   });
   S("rect", { x: 0, y: 0, width: W, height: H, class: "hit" }, svg);
   bindHover(box, svg, (px, peek) => {
@@ -533,7 +613,9 @@ function chart7() {
     const w = wmo(d.weather_code[i]), t = d.time[i];
     tipAt(box, cx(i), [md(t) + "（" + (i === 0 ? "今天" : "週" + WEEK[new Date(t + "T00:00:00").getDay()]) + "）" + w[0] + w[1],
       "高 " + r(d.temperature_2m_max[i]) + "°　低 " + r(d.temperature_2m_min[i]) + "°",
-      "💧 降雨 " + r(d.precipitation_probability_max[i]) + "%", "💨 最大陣風 " + r(d.wind_gusts_10m_max[i]) + " m/s"]);
+      "💧 降雨 " + r(d.precipitation_probability_max[i]) + "%",
+      "💨 最大陣風 " + r(d.wind_gusts_10m_max[i]) + " m/s" + (gustLv(d.wind_gusts_10m_max[i]) ? "（" + gustLv(d.wind_gusts_10m_max[i])[1] + "）" : ""),
+      "☀️ 紫外線 " + (d.uv_index_max[i] == null ? "--" : d.uv_index_max[i].toFixed(1)) + (uvLv(d.uv_index_max[i]) ? "（" + uvLv(d.uv_index_max[i])[1] + "）" : "")]);
     return i;
   });
 }
