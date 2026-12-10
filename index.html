@@ -59,6 +59,13 @@ footer a{color:var(--accent)}
 .radar.full img{transform:none}
 .rhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .rhead a{color:var(--accent);font-size:.8rem}
+.cmp{display:grid;grid-template-columns:40px 1fr 1fr 1fr 54px;gap:6px;align-items:start;padding:7px 0;
+  border-top:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:.88rem}
+.cmp.head{border-top:0;color:var(--muted);font-size:.75rem;padding-top:0}
+.cmp small{display:block;color:var(--muted);font-size:.72rem}
+.cmp .d{text-align:right;font-weight:700}
+.up{color:var(--warm)} .down{color:var(--cool)}
+#verdict{font-size:1.02rem;font-weight:600;margin-bottom:10px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -106,6 +113,13 @@ footer a{color:var(--accent)}
   <section class="card">
     <h2>一週預報 <span style="font-weight:400">（💨 為當日最大陣風 m/s）</span></h2>
     <div id="days"></div>
+  </section>
+
+  <section class="card">
+    <h2>和往年同期比較</h2>
+    <div id="verdict">讀取歷史資料中</div>
+    <div id="cmp"></div>
+    <div class="muted" style="margin-top:8px">氣溫為最高／最低。去年欄下方為當日雨量 mm 與最大陣風 m/s。差＝今年預報均溫減近 5 年同日均溫。歷史值是模式回推的網格資料，不是測站實測。</div>
   </section>
 
   <section class="card">
@@ -158,7 +172,9 @@ async function load() {
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error("伺服器回應 " + res.status);
-    render(await res.json());
+    const data = await res.json();
+    render(data);
+    loadHist(lat, lon, data.daily);
     $("error").hidden = true;
   } catch (e) {
     $("errmsg").textContent = "請確認網路連線後按「重新整理」。（" + e.message + "）";
@@ -169,6 +185,66 @@ async function load() {
   fetch("https://air-quality-api.open-meteo.com/v1/air-quality?" + base + "&current=pm2_5")
     .then(x => x.json()).then(a => { $("pm").textContent = r(a.current.pm2_5); })
     .catch(() => { $("pm").textContent = "--"; });
+}
+
+const YEARS = 5;
+const shiftYear = (ds, k) => { const [y, m, d] = ds.split("-").map(Number); return new Date(Date.UTC(y - k, m - 1, d)).toISOString().slice(0, 10); };
+const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((p, c) => p + c, 0) / v.length : null; };
+const f1 = v => v == null ? "--" : v.toFixed(1);
+let histToken = 0;
+
+async function loadHist(lat, lon, dy) {
+  const token = ++histToken, first = dy.time[0], last = dy.time[dy.time.length - 1];
+  const key = "hist1:" + lat + "," + lon + ":" + first;
+  let years = null;
+  try { years = JSON.parse(localStorage.getItem(key)); } catch (e) {}
+  if (!years) {
+    $("verdict").textContent = "讀取歷史資料中";
+    try {
+      years = await Promise.all(Array.from({ length: YEARS }, (_, i) =>
+        fetch("https://archive-api.open-meteo.com/v1/archive?latitude=" + lat + "&longitude=" + lon +
+          "&timezone=Asia%2FTaipei&wind_speed_unit=ms&start_date=" + shiftYear(first, i + 1) + "&end_date=" + shiftYear(last, i + 1) +
+          "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max")
+          .then(x => { if (!x.ok) throw new Error(x.status); return x.json(); }).then(j => j.daily)));
+      try {
+        Object.keys(localStorage).filter(k => k.startsWith("hist1:") && !k.endsWith(":" + first)).forEach(k => localStorage.removeItem(k));
+        localStorage.setItem(key, JSON.stringify(years));
+      } catch (e) {}
+    } catch (e) {
+      if (token === histToken) { $("verdict").textContent = "歷史資料讀取失敗，稍後按「重新整理」再試。"; $("cmp").textContent = ""; }
+      return;
+    }
+  }
+  if (token === histToken) renderHist(dy, years);
+}
+
+function renderHist(dy, years) {
+  const box = $("cmp"); box.textContent = "";
+  const cell = (txt, cls) => { const s = document.createElement("span"); if (cls) s.className = cls; s.textContent = txt; return s; };
+  const row = (cells, cls) => { const r0 = document.createElement("div"); r0.className = "cmp" + (cls ? " " + cls : ""); r0.append(...cells); box.append(r0); };
+  row([cell("日期"), cell("今年預報"), cell("去年同日"), cell("近 " + YEARS + " 年平均"), cell("差", "d")], "head");
+  const nowM = [], lastM = [], normM = [];
+  dy.time.forEach((t, i) => {
+    const hi = dy.temperature_2m_max[i], lo = dy.temperature_2m_min[i];
+    const ly = years[0];
+    const nHi = avg(years.map(y => y.temperature_2m_max[i])), nLo = avg(years.map(y => y.temperature_2m_min[i]));
+    const m = (hi + lo) / 2, nm = nHi == null || nLo == null ? null : (nHi + nLo) / 2;
+    const lm = ly.temperature_2m_max[i] == null ? null : (ly.temperature_2m_max[i] + ly.temperature_2m_min[i]) / 2;
+    nowM.push(m); lastM.push(lm); normM.push(nm);
+    const lastCell = cell(r(ly.temperature_2m_max[i]) + "° / " + r(ly.temperature_2m_min[i]) + "°");
+    const sm = document.createElement("small");
+    sm.textContent = "💧" + f1(ly.precipitation_sum[i]) + " 💨" + r(ly.wind_gusts_10m_max[i]);
+    lastCell.append(sm);
+    const diff = nm == null ? null : m - nm;
+    const dCell = diff == null ? cell("--", "d") :
+      cell((diff > 0.05 ? "▲" : diff < -0.05 ? "▼" : "") + Math.abs(diff).toFixed(1) + "°", "d " + (diff > 0.05 ? "up" : diff < -0.05 ? "down" : ""));
+    row([cell(t.slice(5).replace("-", "/")), cell(r(hi) + "° / " + r(lo) + "°"), lastCell, cell(r(nHi) + "° / " + r(nLo) + "°"), dCell]);
+  });
+  const a = avg(nowM), n = avg(normM), l = avg(lastM);
+  if (a == null || n == null) { $("verdict").textContent = "歷史資料不完整，無法比較。"; return; }
+  const d = a - n, word = Math.abs(d) < 0.5 ? "和近 " + YEARS + " 年同期差不多" : "比近 " + YEARS + " 年同期" + (d > 0 ? "熱 " : "冷 ") + Math.abs(d).toFixed(1) + "°";
+  const dl = l == null ? "" : "；去年同期 " + f1(l) + "°，今年" + (Math.abs(a - l) < 0.5 ? "差不多" : (a > l ? "高 " : "低 ") + Math.abs(a - l).toFixed(1) + "°");
+  $("verdict").textContent = "未來 7 天均溫 " + f1(a) + "°，" + word + "（平均 " + f1(n) + "°）" + dl + "。";
 }
 
 function loadRadar() {
