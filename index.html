@@ -51,13 +51,19 @@ select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outlin
 .err{border-color:var(--warm)}
 footer{font-size:.75rem;color:var(--muted);text-align:center}
 footer a{color:var(--accent)}
+.radar{position:relative;overflow:hidden;border-radius:10px;aspect-ratio:1/1;background:var(--bg);cursor:zoom-out}
+.radar img{display:block;width:100%;height:100%;transform:scale(3);transform-origin:48% 53%;transition:transform .3s}
+.radar.full{cursor:zoom-in}
+.radar.full img{transform:none}
+.rhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.rhead a{color:var(--accent);font-size:.8rem}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>嘉義天氣</h1>
+    <h1 id="h1">嘉義天氣</h1>
     <div style="display:flex;gap:8px">
       <select id="place" aria-label="地點"></select>
       <button id="reload" type="button">重新整理</button>
@@ -98,16 +104,24 @@ footer a{color:var(--accent)}
     <div id="days"></div>
   </section>
 
+  <section class="card">
+    <div class="rhead"><h2>雷達回波</h2><a href="https://www.cwa.gov.tw/V8/C/W/OBS_Radar.html" target="_blank" rel="noopener">氣象署雷達頁</a></div>
+    <div class="radar" id="radarBox" role="button" tabindex="0" aria-label="切換雷達圖範圍：臺灣或全區">
+      <img id="radar" alt="中央氣象署雷達合成回波圖">
+    </div>
+    <div class="muted" id="radarNote" style="margin-top:8px">點一下圖片可切換臺灣／全區。圖上時間為觀測時間。</div>
+  </section>
+
   <footer>
     <div>更新時間 <span id="updated">--</span>（每 10 分鐘自動更新）</div>
-    <div>資料來源：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>（CC BY 4.0），非氣象署官方預報</div>
+    <div>資料來源：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>（CC BY 4.0），非氣象署官方預報；雷達圖來源：中央氣象署</div>
   </footer>
 </main>
 
 <script>
 const PLACES = [
   ["嘉義市", 23.4801, 120.4491], ["民雄", 23.5516, 120.4285], ["太保", 23.4596, 120.3327],
-  ["朴子", 23.4650, 120.2470], ["布袋", 23.3780, 120.1660], ["阿里山", 23.5100, 120.8030]
+  ["朴子", 23.4650, 120.2470], ["布袋", 23.3780, 120.1660], ["阿里山", 23.5100, 120.8030], ["高雄市", 22.6273, 120.3014]
 ];
 const WMO = {0:["☀️","晴"],1:["🌤️","大致晴朗"],2:["⛅","多雲"],3:["☁️","陰"],45:["🌫️","霧"],48:["🌫️","霧"],
   51:["🌦️","毛毛雨"],53:["🌦️","毛毛雨"],55:["🌦️","毛毛雨"],56:["🌧️","凍雨"],57:["🌧️","凍雨"],
@@ -134,6 +148,8 @@ async function load() {
     "&hourly=temperature_2m,precipitation_probability,weather_code,is_day" +
     "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max" +
     "&wind_speed_unit=ms&forecast_days=7";
+  $("h1").textContent = name + "天氣";
+  loadRadar();
   $("reload").disabled = true;
   try {
     const res = await fetch(url);
@@ -150,6 +166,18 @@ async function load() {
     .then(x => x.json()).then(a => { $("pm").textContent = r(a.current.pm2_5); })
     .catch(() => { $("pm").textContent = "--"; });
 }
+
+function loadRadar() {
+  $("radar").src = "https://www.cwa.gov.tw/Data/radar/CV1_3600.png?t=" + Math.floor(Date.now() / 300000);
+}
+$("radar").addEventListener("error", () => {
+  $("radarBox").hidden = true;
+  $("radarNote").textContent = "雷達圖載入失敗，請改用右上角的氣象署雷達頁。";
+});
+$("radar").addEventListener("load", () => { $("radarBox").hidden = false; });
+const toggleRadar = () => $("radarBox").classList.toggle("full");
+$("radarBox").addEventListener("click", toggleRadar);
+$("radarBox").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleRadar(); } });
 
 function render(d) {
   const c = d.current, h = d.hourly, dy = d.daily;
