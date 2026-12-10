@@ -422,11 +422,20 @@ function tipAt(box, px, lines) {
   const W = box.clientWidth, tw = tip.offsetWidth;
   tip.style.left = Math.max(0, Math.min(W - tw, px > W / 2 ? px - tw - 10 : px + 10)) + "px";
 }
+// 手機：再點同一處、點圖外、或 4 秒沒動作 → 標籤自動收起
 function bindHover(box, svg, pick) {
-  const fn = e => { const rc = svg.getBoundingClientRect(); pick(e.clientX - rc.left); };
-  svg.addEventListener("pointermove", fn);
-  svg.addEventListener("pointerdown", fn);
-  svg.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") pick(null); });
+  let shown = -1, timer = 0;
+  const hide = () => { clearTimeout(timer); pick(null); shown = -1; };
+  const show = e => { const rc = svg.getBoundingClientRect(); return pick(e.clientX - rc.left); };
+  const arm = e => { clearTimeout(timer); if (e.pointerType !== "mouse") timer = setTimeout(hide, 4000); };
+  svg.addEventListener("pointerdown", e => {
+    const rc = svg.getBoundingClientRect(), i = pick(e.clientX - rc.left, true);
+    if (e.pointerType !== "mouse" && i === shown) { hide(); return; }
+    show(e); shown = i; arm(e);
+  });
+  svg.addEventListener("pointermove", e => { if (e.pointerType === "mouse" || shown >= 0) { shown = show(e); arm(e); } });
+  svg.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hide(); });
+  document.addEventListener("pointerdown", e => { if (shown >= 0 && !box.contains(e.target)) hide(); });
 }
 
 function chart24() {
@@ -469,10 +478,11 @@ function chart24() {
   const d1 = S("circle", { r: 4, fill: "var(--warm)", class: "dt", visibility: "hidden" }, svg);
   const d2 = S("circle", { r: 3.5, fill: "var(--muted)", class: "dt", visibility: "hidden" }, svg);
   S("rect", { x: 0, y: 0, width: W, height: H, class: "hit" }, svg);
-  bindHover(box, svg, px => {
+  bindHover(box, svg, (px, peek) => {
     const tip = box.querySelector(".tip");
     if (px == null) { [xh, d1, d2].forEach(e => e.setAttribute("visibility", "hidden")); if (tip) tip.hidden = true; return; }
     const i = Math.max(0, Math.min(n - 1, Math.round((px - L) / (W - L - R) * (n - 1))));
+    if (peek) return i;
     xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i));
     d1.setAttribute("cx", x(i)); d1.setAttribute("cy", y(d.temp[i]));
     d2.setAttribute("cx", x(i)); d2.setAttribute("cy", y(d.feel[i]));
@@ -480,6 +490,7 @@ function chart24() {
     const [ic, tx] = wmo(d.code[i]);
     tipAt(box, x(i), [(i === 0 ? "現在" : d.t[i].slice(11, 16)) + " " + ic + tx, "氣溫 " + r(d.temp[i]) + "°　體感 " + r(d.feel[i]) + "°",
       "💧 降雨 " + r(d.p[i]) + "%", "💨 " + r(d.w[i]) + " / 陣風 " + r(d.g[i]) + " m/s"]);
+    return i;
   });
 }
 
@@ -513,15 +524,17 @@ function chart7() {
     T(svg, cx(i), yb0 + 32, i === 0 ? "今天" : "週" + WEEK[date.getDay()], i === 0 ? "lbl mid" : "ax mid");
   });
   S("rect", { x: 0, y: 0, width: W, height: H, class: "hit" }, svg);
-  bindHover(box, svg, px => {
+  bindHover(box, svg, (px, peek) => {
     const tip = box.querySelector(".tip");
     if (px == null) { sel.setAttribute("visibility", "hidden"); if (tip) tip.hidden = true; return; }
     const i = Math.max(0, Math.min(n - 1, Math.floor((px - L) / cw)));
+    if (peek) return i;
     sel.setAttribute("x", L + cw * i); sel.setAttribute("visibility", "visible");
     const w = wmo(d.weather_code[i]), t = d.time[i];
     tipAt(box, cx(i), [md(t) + "（" + (i === 0 ? "今天" : "週" + WEEK[new Date(t + "T00:00:00").getDay()]) + "）" + w[0] + w[1],
       "高 " + r(d.temperature_2m_max[i]) + "°　低 " + r(d.temperature_2m_min[i]) + "°",
       "💧 降雨 " + r(d.precipitation_probability_max[i]) + "%", "💨 最大陣風 " + r(d.wind_gusts_10m_max[i]) + " m/s"]);
+    return i;
   });
 }
 
