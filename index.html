@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>嘉義天氣</title>
 <style>
 /* 版面：單欄、手機優先；上方現況大字，下方逐時橫向捲動＋一週列表 */
@@ -68,15 +68,41 @@ footer a{color:var(--accent)}
 .verdict{font-size:1.02rem;font-weight:600;margin-bottom:10px}
 h3{font-size:.85rem;margin:0 0 6px;color:var(--accent)}
 [hidden]{display:none!important}
+/* ===== 精簡版面：高度縮減 ===== */
+main{padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));gap:10px}
+header{flex-wrap:nowrap}
+h1{font-size:1.05rem}
+select,button{padding:5px 9px;min-height:36px}
+#reload{font-size:1.15rem;line-height:1;width:40px;padding:0}
+.card{padding:12px 14px;border-radius:12px}
+h2{margin:0 0 6px;display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+h2 small{font-weight:400;font-size:.72rem}
+.now{gap:10px}
+.now .icon{font-size:2.5rem}
+.now .temp{font-size:3rem;letter-spacing:-1px}
+.now .nd{line-height:1.35}
+.now .desc{font-size:1rem}
+.now .muted{font-size:.8rem}
+.stats{gap:6px;margin-top:10px}
+.stat{padding:5px 8px;line-height:1.25}
+.stat b{font-size:.98rem;white-space:nowrap}
+.stat span{display:block;font-size:.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat b small{font-size:.72rem;font-weight:400;color:var(--muted)}
+.hours{gap:2px;padding-bottom:2px}
+.hour{flex:0 0 50px;line-height:1.28}
+.hour .i{font-size:1.15rem}
+.day{padding:4px 0}
+.cmp{padding:5px 0}
+.verdict{margin-bottom:6px;font-size:.95rem}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1 id="h1">嘉義天氣</h1>
+    <h1><span id="h1">嘉義天氣</span></h1>
     <div style="display:flex;gap:8px">
       <select id="place" aria-label="地點"></select>
-      <button id="reload" type="button">重新整理</button>
+      <button id="reload" type="button" aria-label="重新整理" title="重新整理">↻</button>
     </div>
   </header>
 
@@ -88,31 +114,30 @@ h3{font-size:.85rem;margin:0 0 6px;color:var(--accent)}
   <section class="card" id="nowCard">
     <div class="now">
       <div class="icon" id="icon">⏳</div>
-      <div>
-        <div class="temp"><span id="temp">--</span>°</div>
+      <div class="temp"><span id="temp">--</span>°</div>
+      <div class="nd">
         <div class="desc" id="desc">讀取中</div>
-        <div class="muted">體感 <span id="feel">--</span>° ・ 今日 <span id="lohi">--</span></div>
+        <div class="muted">體感 <span id="feel">--</span>° ・ <span id="lohi">--</span></div>
         <div class="muted">日出 <span id="sun">--</span></div>
       </div>
     </div>
     <div class="stats">
-      <div class="stat"><b id="rainp">--</b><span>今日降雨機率</span></div>
+      <div class="stat"><b id="rainp">--</b><span>今日降雨</span></div>
       <div class="stat"><b id="hum">--</b><span>濕度</span></div>
-      <div class="stat"><b id="wind">--</b><span>平均風速 m/s</span></div>
-      <div class="stat"><b id="gust">--</b><span id="gustl">陣風 m/s</span></div>
-      <div class="stat"><b id="uv">--</b><span>紫外線最大值</span></div>
-      <div class="stat"><b id="pm">--</b><span>PM2.5 μg/m³</span></div>
+      <div class="stat"><b id="wind">--</b><span>風速 m/s</span></div>
+      <div class="stat"><b id="gust">--</b><span>陣風 / 今日最大</span></div>
+      <div class="stat"><b id="uv">--</b><span>紫外線最大</span></div>
+      <div class="stat"><b id="pm">--</b><span>PM2.5</span></div>
     </div>
   </section>
 
   <section class="card">
-    <h2>未來 24 小時</h2>
+    <h2>未來 24 小時 <small>💨 風速/陣風 m/s</small></h2>
     <div class="hours" id="hours"></div>
-    <div class="muted" style="margin-top:6px">💨 平均風速／陣風（m/s）</div>
   </section>
 
   <section class="card">
-    <h2>一週預報 <span style="font-weight:400">（💨 為當日最大陣風 m/s）</span></h2>
+    <h2>一週預報 <small>💨 最大陣風 m/s</small></h2>
     <div id="days"></div>
   </section>
 
@@ -303,12 +328,13 @@ function render(d) {
   $("temp").textContent = r(c.temperature_2m);
   $("desc").textContent = tx;
   $("feel").textContent = r(c.apparent_temperature);
-  $("lohi").textContent = r(dy.temperature_2m_min[0]) + "° / " + r(dy.temperature_2m_max[0]) + "°";
+  $("lohi").textContent = "今日 " + r(dy.temperature_2m_min[0]) + "° / " + r(dy.temperature_2m_max[0]) + "°";
   $("rainp").textContent = r(dy.precipitation_probability_max[0]) + "%";
   $("hum").textContent = r(c.relative_humidity_2m) + "%";
   $("wind").textContent = DIRS[Math.round(c.wind_direction_10m / 45) % 8] + " " + c.wind_speed_10m.toFixed(1);
-  $("gust").textContent = c.wind_gusts_10m == null ? "--" : c.wind_gusts_10m.toFixed(1);
-  $("gustl").textContent = "陣風 m/s（今日最大 " + r(dy.wind_gusts_10m_max[0]) + "）";
+  $("gust").innerHTML = "";
+  $("gust").append(c.wind_gusts_10m == null ? "--" : c.wind_gusts_10m.toFixed(1));
+  const gm = document.createElement("small"); gm.textContent = " / " + r(dy.wind_gusts_10m_max[0]); $("gust").append(gm);
   $("uv").textContent = dy.uv_index_max[0] == null ? "--" : dy.uv_index_max[0].toFixed(1);
   $("sun").textContent = dy.sunrise[0].slice(11) + " ・ 日落 " + dy.sunset[0].slice(11);
 
